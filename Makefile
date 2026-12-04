@@ -79,6 +79,23 @@ release: ensure-goreleaser
 release-with-note: ensure-goreleaser
 	GOTOOLCHAIN=$(GO_VERSION) goreleaser release --clean --release-notes="$(NOTE)"
 
+# Preferred way to cut a release: bump the VERSION file on a branch and open a PR.
+# Once merged to main, GitHub Actions tags vX.Y.Z and publishes the release.
+# See docs/release.md.
+.PHONY: new-release
+new-release:
+	@if [ -z "$(RELEASE_VERSION)" ]; then \
+		echo "Usage: make new-release RELEASE_VERSION=x.y.z (current: $$(cat VERSION))"; \
+		exit 1; \
+	fi
+	@if ! echo "$(RELEASE_VERSION)" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]$$'; then \
+		echo "RELEASE_VERSION must be MAJOR.MINOR.PATCH (e.g. 1.2.0), got '$(RELEASE_VERSION)'"; \
+		exit 1; \
+	fi
+	@echo "$(RELEASE_VERSION)" > VERSION
+	@echo "Updated VERSION -> $(RELEASE_VERSION)."
+	@echo "Commit this on a branch and open a PR. Merging it tags v$(RELEASE_VERSION) and publishes the release."
+
 test:
 	env -u GOTOOLCHAIN GOTOOLCHAIN=$(GO_VERSION) go test -v $(TESTOPTS) ./...
 
