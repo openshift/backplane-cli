@@ -1,0 +1,154 @@
+# Cut a release when a VERSION bump lands on main.
+#
+# A maintainer opens a PR bumping the VERSION file (e.g. 1.1.0 -> 1.1.1). Once
+# it is approved and merged, this workflow tags v<VERSION> and publishes the
+# GitHub release with goreleaser. It uses the built-in GITHUB_TOKEN, so no
+# personal token, deploy key or admin setup is required.
+#
+# The tag and the release are created inline here (rather than letting the tag
+# push trigger release.yaml) because GitHub deliberately does not re-trigger
+# workflows for refs pushed by GITHUB_TOKEN. Pushing a v* tag by hand still
+# triggers release.yaml the normal way.
+#
+# Tag creation and release publication each have their own skip condition so a
+# re-run after a partial failure only redoes what didn't already succeed. A tag
+# that already exists and is reachable from HEAD means the version was already
+# released, so the workflow is a no-op: this also makes the PR that first adds
+# VERSION with the currently released version safe to merge.
+name: release-on-version-bump
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "VERSION"
+
+permissions:
+  contents: write # create/push the tag and publish the release
+
+jobs:
+  release:
+    if: github.repository == 'openshift/backplane-cli'
+    name: tag and release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # goreleaser needs full history + tags for the changelog
+          persist-credentials: false # the tag-push step below authenticates explicitly instead
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          # Read the raw first line; do NOT normalize before validating, or a
+          # value like "1. 2.0" would be silently turned into a real tag.
+          version="$(head -n1 VERSION)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "VERSION '${version}' must be MAJOR.MINOR.PATCH (e.g. 1.2.0)." >&2
+            echo "Prerelease/build suffixes are not supported." >&2
+            exit 1
+          fi
+          tag="v${version}"
+          if remote_output="$(git ls-remote --exit-code origin "refs/tags/${tag}" "refs/tags/${tag}^{}" 2>&1)"; then
+            # The tag created below is annotated, so refs/tags/${tag} resolves
+            # to the tag object's own SHA, not the commit it points at -- only
+            # the peeled refs/tags/${tag}^{} line gives the commit SHA. Prefer
+            # that; fall back to the plain line for a (non-annotated) tag.
+            remote_sha="$(awk -v r="refs/tags/${tag}^{}" '$2==r{print $1}' <<<"$remote_output")"
+            if [[ -z "$remote_sha" ]]; then
+              remote_sha="$(awk -v r="refs/tags/${tag}" '$2==r{print $1}' <<<"$remote_output")"
+            fi
+            # A tag can exist because a prior run tagged it but failed before
+            # goreleaser completed, or because the version was already released
+            # from a commit in main's history. In both cases there is nothing to
+            # release, so skip. A tag that points outside main's history is a
+            # conflicting tag and we must not silently ignore it.
+            if git merge-base --is-ancestor "$remote_sha" HEAD; then
+              echo "Tag ${tag} already exists in main's history; nothing to release."
+              echo "tag_exists=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "Tag ${tag} already exists but is not an ancestor of HEAD (${remote_sha})." >&2
+              echo "Refusing to proceed; delete or fix the conflicting tag manually." >&2
+              exit 1
+            fi
+          else
+            status=$?
+            # --exit-code makes git ls-remote exit 2 specifically for "no
+            # matching ref". Any other non-zero status is a real failure
+            # (auth, network, etc.) and must fail the job instead of being
+            # silently treated as "tag doesn't exist yet".
+            if [[ "$status" -eq 2 ]]; then
+              echo "tag_exists=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "Failed to check for existing tag ${tag} (git ls-remote exited ${status}):" >&2
+              echo "$remote_output" >&2
+              exit 1
+            fi
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Create and push tag
+        if: steps.version.outputs.tag_exists == 'false'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${TAG}" -m "Release ${TAG}"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${TAG}"
+
+      - name: Check for existing release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Always runs (even if tag creation above was skipped) so a re-run
+          # after a goreleaser failure can tell whether it already published.
+          #
+          # A non-404 error (auth, rate-limit, network) must fail the job
+          # instead of being treated as "no release yet" -- otherwise a
+          # transient API hiccup would make us silently re-run goreleaser
+          # against a release that actually exists.
+          if output="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets 2>&1)"; then
+            is_draft="$(jq -r '.isDraft' <<<"$output")"
+            asset_count="$(jq -r '.assets | length' <<<"$output")"
+            # A release can exist but be incomplete if a prior goreleaser run
+            # was interrupted after creating it but before uploading assets.
+            # Treating that as "done" would leave a broken release forever.
+            if [[ "$is_draft" == "true" || "$asset_count" -eq 0 ]]; then
+              echo "Release ${TAG} exists but looks incomplete (draft=${is_draft}, assets=${asset_count})." >&2
+              echo "This likely means a previous goreleaser run failed partway through." >&2
+              echo "Delete the incomplete release manually, then re-run this workflow." >&2
+              exit 1
+            fi
+            echo "Release ${TAG} already exists and is complete, skipping goreleaser."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -qi "release not found" <<<"$output"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Failed to check for existing release ${TAG}:" >&2
+            echo "$output" >&2
+            exit 1
+          fi
+
+      - name: Set up Go
+        if: steps.release.outputs.exists == 'false'
+        uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run goreleaser
+        if: steps.release.outputs.exists == 'false'
+        uses: goreleaser/goreleaser-action@e435ccd777264be153ace6237001ef4d979d3a7a # v6
+        with:
+          version: "v2.15.3" # keep in sync with GORELEASER_VERSION in the Makefile
+          args: release --clean --parallelism 2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

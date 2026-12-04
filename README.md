@@ -438,7 +438,12 @@ Note: Proxy connectivity check requires VPN to be connected. Please ensure VPN i
 ```
 
 ## Promotion/Release cycle of backplane CLI
-Backplane CLI has a default release cycle of every 2 weeks 
+Backplane CLI has a default release cycle of every 2 weeks.
+
+Releases are automated: a maintainer opens a PR that bumps the `VERSION` file, and
+merging it tags `vX.Y.Z` and publishes the GitHub release via GitHub Actions. No
+personal token or local `goreleaser` run is required. See [docs/release.md](docs/release.md)
+for the full process.
 
 In case of you have changes that have immediate impact and would need an immediate promotion, please reach out to:
 

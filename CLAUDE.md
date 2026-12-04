@@ -63,7 +63,10 @@ make lint-in-container
 
 ### Release Management
 ```bash
-# Create a release using goreleaser
+# Bump VERSION for a new release, then open a PR (merging it tags + releases)
+make new-release RELEASE_VERSION=x.y.z
+
+# Manual fallbacks (normally run by GitHub Actions)
 make release
 
 # Create a release with custom release notes file

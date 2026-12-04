@@ -40,12 +40,14 @@ Please make sure to adhere to these following guidelines below for the hotfix re
 
 Once you raise the PR, mention the OSD card created in step1 in the description of the PR.
 
-#### 3. Reach out to the backplane-team
+#### 3. Cut the release
 
-Once you create the PR : 
+Once the fix is merged:
 
-1. Reach out to **@backplane-team** in #sd-ims-backplane slack channel asking for review and merge.
-1. Once the PR is merged, ask **@Backplane-cli** to cut a new backplane release.
+1. Bump the version with `make new-release RELEASE_VERSION=x.y.z` (a patch bump is
+   usually appropriate for a hotfix) and open a PR.
+1. Once that PR is merged, GitHub Actions tags `vX.Y.Z` and publishes the release
+   automatically. See [release.md](release.md) for details.
 
 #### 4. How to announce hotfix release
 
