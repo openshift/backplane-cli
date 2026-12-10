@@ -132,6 +132,11 @@ In this example, we will login to a cluster with id `123456abcdef` in production
   - Providing temporary access with limited privileges
   - Ensuring compliance with read-only access policies
 
+- To log in without checking the cluster for other Backplane users:
+  ```
+  $ ocm backplane login <cluster> --skip-session-check
+  ```
+
 ### Get cluster information after login
 
 - Login to the target cluster via backplane and add `--cluster-info` flag

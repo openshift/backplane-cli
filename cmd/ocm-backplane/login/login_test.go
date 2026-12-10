@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -287,9 +289,32 @@ var _ = Describe("Login command", func() {
 			Expect(err.Error()).To(ContainSubstring("failed to print cluster info"))
 		})
 
-		It("when running with a simple case should work as expected", func() {
-			err := utils.CreateTempKubeConfig(nil)
-			Expect(err).To(BeNil())
+		DescribeTable("checking for other Backplane sessions after login", func(argv []string, wantSessionCheck bool) {
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				w.WriteHeader(http.StatusInternalServerError)
+			}))
+			DeferCleanup(server.Close)
+			backplaneAPIURI = server.URL
+			globalOpts.BackplaneURL = backplaneAPIURI
+			fakeResp.Body = MakeIoReader(`{"proxy_uri":"/proxy","statusCode":200,"message":"msg"}`)
+
+			GinkgoT().Setenv("GOVCLOUD", "true") // Keep the session probe on the local test server.
+
+			args.defaultNamespace = "default"
+			args.multiCluster = false
+			args.kubeConfigPath = ""
+			Expect(utils.CreateTempKubeConfig(nil)).To(Succeed())
+
+			flags := LoginCmd.Flags()
+			flag := flags.Lookup("skip-session-check")
+			Expect(flag).NotTo(BeNil())
+			DeferCleanup(func() {
+				Expect(flag.Value.Set(flag.DefValue)).To(Succeed())
+				flag.Changed = false
+			})
+			Expect(LoginCmd.ParseFlags(argv)).To(Succeed())
 			mockOcmInterface.EXPECT().GetOCMEnvironment().Return(ocmEnv, nil).AnyTimes()
 			mockOcmInterface.EXPECT().GetTargetCluster(testClusterID).Return(trueClusterID, testClusterID, nil)
 			mockOcmInterface.EXPECT().IsClusterHibernating(gomock.Eq(trueClusterID)).Return(false, nil).AnyTimes()
@@ -297,9 +322,7 @@ var _ = Describe("Login command", func() {
 			mockClientUtil.EXPECT().MakeRawBackplaneAPIClientWithAccessToken(backplaneAPIURI, testToken).Return(mockClient, nil)
 			mockClient.EXPECT().LoginCluster(gomock.Any(), gomock.Eq(trueClusterID)).Return(fakeResp, nil)
 
-			err = runLogin(nil, []string{testClusterID})
-
-			Expect(err).To(BeNil())
+			Expect(runLogin(nil, []string{testClusterID})).To(Succeed())
 
 			cfg, err := utils.ReadKubeconfigRaw()
 			Expect(err).To(BeNil())
@@ -307,7 +330,16 @@ var _ = Describe("Login command", func() {
 			Expect(len(cfg.Contexts)).To(Equal(1))
 			Expect(cfg.Contexts["default/test123/anonymous"].Cluster).To(Equal(testClusterID))
 			Expect(cfg.Contexts["default/test123/anonymous"].Namespace).To(Equal("default"))
-		})
+
+			if wantSessionCheck {
+				Expect(requests.Load()).To(BeNumerically(">", 0))
+			} else {
+				Expect(requests.Load()).To(BeZero())
+			}
+		},
+			Entry("checks by default", nil, true),
+			Entry("skips with --skip-session-check", []string{"--skip-session-check"}, false),
+		)
 
 		It("when the namespace of the context is passed as an argument", func() {
 			err := utils.CreateTempKubeConfig(nil)

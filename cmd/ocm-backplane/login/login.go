@@ -52,6 +52,7 @@ var (
 		remediation      string
 		govcloud         bool
 		readonly         bool
+		skipSessionCheck bool
 	}
 
 	// loginType derive the login type based on flags and args
@@ -139,6 +140,12 @@ func init() {
 		"readonly",
 		false,
 		"Login with read-only access to the cluster",
+	)
+	flags.BoolVar(
+		&args.skipSessionCheck,
+		"skip-session-check",
+		false,
+		"Skip checking for other Backplane users logged in to the cluster.",
 	)
 }
 
@@ -427,6 +434,10 @@ func runLogin(cmd *cobra.Command, argv []string) (err error) {
 	// Save the config
 	if err = login.SaveKubeConfig(clusterID, rc, args.multiCluster, args.kubeConfigPath); err != nil {
 		return err
+	}
+
+	if args.skipSessionCheck {
+		return nil
 	}
 
 	// We return without error from here because the user is still successfully logged in
