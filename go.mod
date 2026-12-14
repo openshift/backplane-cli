@@ -14,7 +14,7 @@ require (
 	github.com/mitchellh/go-homedir v1.1.0
 	github.com/olekukonko/tablewriter v0.0.5
 	github.com/onsi/ginkgo/v2 v2.35.0
-	github.com/onsi/gomega v1.44.0
+	github.com/onsi/gomega v1.45.0
 	github.com/openshift-online/ocm-cli v1.0.18
 	github.com/openshift-online/ocm-sdk-go v0.1.522
 	github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3
@@ -51,7 +51,7 @@ require (
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v2 v2.4.4 // indirect
-	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/tools v0.53.0 // indirect
