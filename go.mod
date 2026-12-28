@@ -16,7 +16,7 @@ require (
 	github.com/onsi/ginkgo/v2 v2.40.2
 	github.com/onsi/gomega v1.47.4
 	github.com/openshift-online/ocm-cli v1.0.18
-	github.com/openshift-online/ocm-sdk-go v0.1.522
+	github.com/openshift-online/ocm-sdk-go v0.1.523
 	github.com/openshift/backplane-api v0.0.0-20261126171126-ebb5604261a3
 	github.com/openshift/client-go v0.0.0-20251205093018-96a6cbc1420c
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c
@@ -45,8 +45,8 @@ require (
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/google/pprof v0.0.0-20261213200306-ca7c90aa472b // indirect
 	github.com/oapi-codegen/runtime v1.9.1 // indirect
-	github.com/openshift-online/ocm-api-model/clientapi v0.0.474 // indirect
-	github.com/openshift-online/ocm-api-model/model v0.0.474 // indirect
+	github.com/openshift-online/ocm-api-model/clientapi v0.0.476 // indirect
+	github.com/openshift-online/ocm-api-model/model v0.0.476 // indirect
 	github.com/openshift-online/ocm-common v0.0.50 // indirect
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
